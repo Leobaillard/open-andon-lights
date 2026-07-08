@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Andon Lights Controller</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.js"></script>
+</head>
+<body>
+    <nav class="top-nav">
+        <div class="nav-brand">
+            <span class="logo">&#x1F525;</span>
+            <span>Andon Lights</span>
+        </div>
+        <div class="nav-links">
+            <a href="/" class="nav-link{% if active_module == None %} active{% endif %}">Dashboard</a>
+            <a href="/manual" class="nav-link{% if active_module == 'manual' %} active{% endif %}">Manual</a>
+            <a href="/llama-cpp" class="nav-link{% if active_module == 'llama_cpp' %} active{% endif %}">Llama.cpp</a>
+        </div>
+        <div class="nav-status">
+            <span class="status-indicator {% if connected %}connected{% else %}disconnected{% endif %}">
+                {% if connected %}Connected{% else %}Connecting...{% endif %}
+            </span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="dashboard-grid">
+            <div class="card">
+                <h2>Connection</h2>
+                <div id="connection-panel">
+                    <div class="connection-info">
+                        <span class="status-dot {% if connected %}on{% else %}off{% endif %}"></span>
+                        <span>{% if connected %}Connected{% else %}Connecting...{% endif %}</span>
+                    </div>
+                    <div class="connection-config">
+                        <div class="config-row">
+                            <span class="config-label">Port:</span>
+                            <span class="config-value">{{ config_port }}</span>
+                        </div>
+                        <div class="config-row">
+                            <span class="config-label">Baud:</span>
+                            <span class="config-value">115200</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Active Module</h2>
+                <div id="module-list">
+                    {% for mod in modules %}
+                    <div class="module-item {% if mod.active %}active{% endif %}">
+                        <span class="module-name">{{ mod.name }}</span>
+                        <span class="module-desc">{{ mod.description }}</span>
+                        {% if not mod.active and connected %}
+                        <button class="btn btn-sm btn-primary"
+                                hx-post="/api/module/activate"
+                                hx-vals='{"name": "{{ mod.name }}"}'
+                                hx-swap="none"
+                                hx-on::after-request="setTimeout(()=>location.reload(), 500)">
+                            Activate
+                        </button>
+                        {% endif %}
+                        {% if mod.active %}
+                        <span class="badge active-badge">Active</span>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="card card-wide">
+                <h2>LED Preview</h2>
+                <div id="led-preview-container">
+                    <div class="led-stacks">
+                        {% for ring in range(3) %}
+                        <div class="led-ring-preview" data-ring="{{ ring }}">
+                            <span class="ring-label">Ring {{ ring }}</span>
+                            <div class="led-circle">
+                                {% for led in range(12) %}
+                                <div class="led-dot" data-ring="{{ ring }}" data-led="{{ led }}"
+                                     style="background: #1a1a2e;"></div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Quick Actions</h2>
+                <div class="quick-actions">
+                    <button class="btn btn-green" hx-post="/api/manual/all"
+                            hx-vals='{"r":0,"g":255,"b":0}' hx-swap="none">All Green</button>
+                    <button class="btn btn-yellow" hx-post="/api/manual/all"
+                            hx-vals='{"r":255,"g":255,"b":0}' hx-swap="none">All Yellow</button>
+                    <button class="btn btn-red" hx-post="/api/manual/all"
+                            hx-vals='{"r":255,"g":0,"b":0}' hx-swap="none">All Red</button>
+                    <button class="btn btn-dark" hx-post="/api/manual/clear"
+                            hx-swap="none">All Off</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const LED_COLORS = {
+            off: '#1a1a2e',
+            green: '#00ff00',
+            yellow: '#ffff00',
+            red: '#ff0000',
+            white: '#ffffff',
+            orange: '#ffa500',
+        };
+
+        function updateLedPreview(ring, leds, effect) {
+            const container = document.querySelector(`.led-ring-preview[data-ring="${ring}"]`);
+            if (!container) return;
+            const dots = container.querySelectorAll('.led-dot');
+            dots.forEach((dot, i) => {
+                if (leds && leds[i]) {
+                    const {r, g, b} = leds[i];
+                    dot.style.background = `rgb(${r},${g},${b})`;
+                    dot.style.boxShadow = `0 0 6px rgb(${r},${g},${b})`;
+                } else {
+                    dot.style.background = LED_COLORS.off;
+                    dot.style.boxShadow = 'none';
+                }
+            });
+        }
+
+        function animateEffect(ring, effect, speed) {
+            const container = document.querySelector(`.led-ring-preview[data-ring="${ring}"]`);
+            if (!container) return;
+            const dots = container.querySelectorAll('.led-dot');
+
+            if (effect === 'none') return;
+
+            let pos = 0;
+            const interval = speed || 100;
+            const anim = setInterval(() => {
+                if (!document.querySelector(`.led-ring-preview[data-ring="${ring}"]`)) {
+                    clearInterval(anim);
+                    return;
+                }
+                dots.forEach((dot, i) => {
+                    dot.style.opacity = '0.3';
+                });
+                for (let j = 0; j < 3; j++) {
+                    const idx = (pos + j) % 12;
+                    dots[idx].style.opacity = '1';
+                }
+                pos = (pos + 1) % 12;
+            }, interval);
+
+            container.dataset.animId = anim;
+        }
+
+        async function pollStatus() {
+            try {
+                const resp = await fetch('/api/status');
+                const data = await resp.json();
+                const indicator = document.querySelector('.status-indicator');
+                if (indicator) {
+                    if (data.connected) {
+                        indicator.textContent = 'Connected';
+                        indicator.className = 'status-indicator connected';
+                    } else {
+                        indicator.textContent = 'Connecting...';
+                        indicator.className = 'status-indicator disconnected';
+                    }
+                }
+            } catch(e) {}
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setInterval(pollStatus, 3000);
+        });
+    </script>
+</body>
+</html>

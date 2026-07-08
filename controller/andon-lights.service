@@ -1,0 +1,16 @@
+[Unit]
+Description=Andon Lights Controller
+After=network.target
+
+[Service]
+Type=simple
+User=leonardo
+Group=leonardo
+WorkingDirectory=/home/leonardo/git/perso/open-andon-lights/controller
+ExecStart=/home/leonardo/git/perso/open-andon-lights/controller/.venv/bin/python -m main
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

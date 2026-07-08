@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "andon-lights-controller"
+version = "0.1.0"
+description = "Web controller for Andon Lights USB indicator device"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "jinja2>=3.1.0",
+    "pyserial-asyncio>=0.6.0",
+    "httpx>=0.27.0",
+    "python-multipart>=0.0.9",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+andon = "main:main"
+
+[tool.setuptools.packages.find]
+include = ["modules*"]
+exclude = ["web*"]
+
+[tool.uv]
+dev-dependencies = []

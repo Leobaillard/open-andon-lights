@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual Mode - Andon Lights</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.js"></script>
+</head>
+<body>
+    <nav class="top-nav">
+        <div class="nav-brand">
+            <span class="logo">&#x1F525;</span>
+            <span>Andon Lights</span>
+        </div>
+        <div class="nav-links">
+            <a href="/" class="nav-link">Dashboard</a>
+            <a href="/manual" class="nav-link active">Manual</a>
+            <a href="/llama-cpp" class="nav-link">Llama.cpp</a>
+        </div>
+        <div class="nav-status">
+            <span class="status-indicator {% if connected %}connected{% else %}disconnected{% endif %}">
+                {% if connected %}Connected{% else %}Disconnected{% endif %}
+            </span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="manual-layout">
+            <div class="preview-panel">
+                <h2>LED Preview</h2>
+                <div class="led-stacks">
+                    {% for ring in range(3) %}
+                    <div class="led-ring-preview" data-ring="{{ ring }}">
+                        <span class="ring-label">Ring {{ ring }}</span>
+                        <div class="led-circle">
+                            {% for led in range(12) %}
+                            <div class="led-dot" data-ring="{{ ring }}" data-led="{{ led }}"
+                                 style="background: #1a1a2e;"
+                                 onclick="onLedClick({{ ring }}, {{ led }})"></div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="controls-panel">
+                <div class="card">
+                    <h3>Per-LED Control</h3>
+                    <div class="led-control">
+                        <div class="control-row">
+                            <label>Ring:
+                                <select id="ctrl-ring">
+                                    <option value="0">0</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                </select>
+                            </label>
+                            <label>LED:
+                                <select id="ctrl-led">
+                                    {% for i in range(12) %}
+                                    <option value="{{ i }}">{{ i }}</option>
+                                    {% endfor %}
+                                </select>
+                            </label>
+                        </div>
+                        <div class="color-control">
+                            <input type="color" id="ctrl-color" value="#00ff00">
+                            <button class="btn btn-primary" onclick="setLed()">Set LED</button>
+                            <button class="btn btn-dark" onclick="clearLed()">Off</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Ring Control</h3>
+                    <div class="ring-controls">
+                        {% for ring in range(3) %}
+                        <div class="ring-control-item">
+                            <span class="ring-label">Ring {{ ring }}</span>
+                            <input type="color" id="ring-color-{{ ring }}" value="#00ff00"
+                                   class="ring-color-input">
+                            <button class="btn btn-sm btn-primary"
+                                    onclick="setRing({{ ring }}, this)">Set</button>
+                            <button class="btn btn-sm btn-dark"
+                                    onclick="clearRing({{ ring }}, this)">Clear</button>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Effects</h3>
+                    <div class="effect-controls">
+                        <div class="control-row">
+                            <label>Ring:
+                                <select id="effect-ring">
+                                    <option value="0">0</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                </select>
+                            </label>
+                            <label>Effect:
+                                <select id="effect-type">
+                                    <option value="none">None (Solid)</option>
+                                    <option value="chase">Chase</option>
+                                    <option value="breathe">Breathe</option>
+                                    <option value="pulse">Pulse</option>
+                                    <option value="strobe">Strobe</option>
+                                    <option value="rainbow">Rainbow</option>
+                                    <option value="gradient">Gradient</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="control-row">
+                            <label>Speed:
+                                <input type="range" id="effect-speed" min="30" max="3000" value="100"
+                                       oninput="document.getElementById('speed-val').textContent=this.value">
+                                <span id="speed-val">100</span>ms
+                            </label>
+                        </div>
+                        <div class="color-control">
+                            <input type="color" id="effect-color" value="#00ff00">
+                            <button class="btn btn-primary" onclick="setEffect()">Apply Effect</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Brightness</h3>
+                    <div class="brightness-control">
+                        <input type="range" id="brightness" min="0" max="255" value="128"
+                               oninput="document.getElementById('brightness-val').textContent=this.value">
+                        <span id="brightness-val">128</span>
+                        <button class="btn btn-sm btn-primary" onclick="setBrightness()">Apply</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h3>Quick Presets</h3>
+                    <div class="preset-grid">
+                        <button class="btn btn-green preset-btn" onclick="setAll(0,255,0)">Green</button>
+                        <button class="btn btn-yellow preset-btn" onclick="setAll(255,255,0)">Yellow</button>
+                        <button class="btn btn-red preset-btn" onclick="setAll(255,0,0)">Red</button>
+                        <button class="btn btn-blue preset-btn" onclick="setAll(0,0,255)">Blue</button>
+                        <button class="btn btn-white preset-btn" onclick="setAll(255,255,255)">White</button>
+                        <button class="btn btn-dark preset-btn" onclick="clearAll()">Off</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const LED_COLORS = {
+            off: '#1a1a2e',
+        };
+
+        function hexToRgb(hex) {
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            return {r, g, b};
+        }
+
+        function updatePreviewDot(ring, led, r, g, b) {
+            const dot = document.querySelector(`.led-dot[data-ring="${ring}"][data-led="${led}"]`);
+            if (!dot) return;
+            dot.style.background = `rgb(${r},${g},${b})`;
+            dot.style.boxShadow = `0 0 8px rgb(${r},${g},${b})`;
+        }
+
+        function clearPreviewRing(ring) {
+            document.querySelectorAll(`.led-dot[data-ring="${ring}"]`).forEach(dot => {
+                dot.style.background = LED_COLORS.off;
+                dot.style.boxShadow = 'none';
+            });
+        }
+
+        function clearAllPreview() {
+            document.querySelectorAll('.led-dot').forEach(dot => {
+                dot.style.background = LED_COLORS.off;
+                dot.style.boxShadow = 'none';
+            });
+        }
+
+        async function apiPost(url, body) {
+            try {
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(body),
+                });
+                return await resp.json();
+            } catch(e) {
+                console.error(e);
+                return null;
+            }
+        }
+
+        function onLedClick(ring, led) {
+            document.getElementById('ctrl-ring').value = ring;
+            document.getElementById('ctrl-led').value = led;
+        }
+
+        async function setLed() {
+            const ring = parseInt(document.getElementById('ctrl-ring').value);
+            const led = parseInt(document.getElementById('ctrl-led').value);
+            const {r, g, b} = hexToRgb(document.getElementById('ctrl-color').value);
+            const data = await apiPost('/api/manual/led', {ring, index: led, r, g, b});
+            if (data) {
+                updatePreviewDot(ring, led, r, g, b);
+            }
+        }
+
+        async function clearLed() {
+            const ring = parseInt(document.getElementById('ctrl-ring').value);
+            const led = parseInt(document.getElementById('ctrl-led').value);
+            await apiPost('/api/manual/led', {ring, index: led, r: 0, g: 0, b: 0});
+            updatePreviewDot(ring, led, 0, 0, 0);
+        }
+
+        async function setRing(ring, btn) {
+            const {r, g, b} = hexToRgb(document.getElementById(`ring-color-${ring}`).value);
+            const data = await apiPost('/api/manual/ring', {ring, r, g, b});
+            if (data) {
+                for (let i = 0; i < 12; i++) updatePreviewDot(ring, i, r, g, b);
+            }
+        }
+
+        async function clearRing(ring) {
+            await apiPost('/api/manual/ring/clear', {ring});
+            clearPreviewRing(ring);
+        }
+
+        async function setEffect() {
+            const ring = parseInt(document.getElementById('effect-ring').value);
+            const effect = document.getElementById('effect-type').value;
+            const speed = parseInt(document.getElementById('effect-speed').value);
+            const {r, g, b} = hexToRgb(document.getElementById('effect-color').value);
+            await apiPost('/api/manual/ring', {ring, r, g, b});
+            const data = await apiPost('/api/manual/effect', {ring, effect, speed});
+            if (data && effect !== 'none' && effect !== 'gradient') {
+                animateRingPreview(ring, effect, speed, r, g, b);
+            } else if (effect === 'rainbow') {
+                animateRainbowPreview(ring, speed);
+            } else if (effect === 'gradient') {
+                animateGradientPreview(ring, r, g, b);
+            }
+        }
+
+        async function setBrightness() {
+            const brightness = parseInt(document.getElementById('brightness').value);
+            await apiPost('/api/manual/brightness', {brightness});
+        }
+
+        async function setAll(r, g, b) {
+            await apiPost('/api/manual/all', {r, g, b});
+            for (let ring = 0; ring < 3; ring++) {
+                for (let i = 0; i < 12; i++) updatePreviewDot(ring, i, r, g, b);
+            }
+        }
+
+        async function clearAll() {
+            await apiPost('/api/manual/clear');
+            clearAllPreview();
+        }
+
+        function animateRingPreview(ring, effect, speed, r, g, b) {
+            const existing = document.querySelector(`.led-ring-preview[data-ring="${ring}"]`).dataset.animId;
+            if (existing) clearInterval(parseInt(existing));
+
+            const dots = document.querySelectorAll(`.led-ring-preview[data-ring="${ring}"] .led-dot`);
+            let pos = 0;
+            const interval = setInterval(() => {
+                dots.forEach(dot => {
+                    dot.style.background = `rgba(${r},${g},${b},0.15)`;
+                    dot.style.boxShadow = 'none';
+                    dot.style.opacity = '0.3';
+                });
+                const count = effect === 'chase' ? 3 : 12;
+                for (let j = 0; j < count; j++) {
+                    const idx = (pos + j) % 12;
+                    dots[idx].style.opacity = '1';
+                    if (effect === 'pulse' || effect === 'breathe') {
+                        const fade = 0.3 + 0.7 * Math.sin((pos + j) / 12 * Math.PI);
+                        dots[idx].style.opacity = fade;
+                    }
+                }
+                pos = (pos + 1) % 12;
+            }, Math.max(30, speed));
+            dots[0].parentElement.parentElement.dataset.animId = interval;
+        }
+
+        function animateRainbowPreview(ring, speed) {
+            const dots = document.querySelectorAll(`.led-ring-preview[data-ring="${ring}"] .led-dot`);
+            let hue = 0;
+            const interval = setInterval(() => {
+                dots.forEach((dot, i) => {
+                    const h = (hue + i * 30) % 360;
+                    dot.style.background = `hsl(${h}, 100%, 50%)`;
+                    dot.style.boxShadow = `0 0 8px hsl(${h}, 100%, 50%)`;
+                    dot.style.opacity = '1';
+                });
+                hue = (hue + 3) % 360;
+            }, Math.max(20, speed / 10));
+            dots[0].parentElement.parentElement.dataset.animId = interval;
+        }
+
+        function animateGradientPreview(ring, r, g, b) {
+            const dots = document.querySelectorAll(`.led-ring-preview[data-ring="${ring}"] .led-dot`);
+            const r2 = g, g2 = b, b2 = r;
+            dots.forEach((dot, i) => {
+                const t = i / 11;
+                const cr = Math.round(r + (r2 - r) * t);
+                const cg = Math.round(g + (g2 - g) * t);
+                const cb = Math.round(b + (b2 - b) * t);
+                dot.style.background = `rgb(${cr},${cg},${cb})`;
+                dot.style.boxShadow = `0 0 6px rgb(${cr},${cg},${cb})`;
+                dot.style.opacity = '1';
+            });
+            const existing = dots[0].parentElement.parentElement.dataset.animId;
+            if (existing) clearInterval(parseInt(existing));
+            delete dots[0].parentElement.parentElement.dataset.animId;
+        }
+    </script>
+</body>
+</html>
